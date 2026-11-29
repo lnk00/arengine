@@ -11,26 +11,47 @@
       forAllSystems = f: nixpkgs.lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
     in
     {
-      devShells = forAllSystems (pkgs: {
-        default = pkgs.mkShell ({
-          packages = with pkgs; [
-            odin # compiler: `odin run`, `odin test`, `odin check`
-            ols # LSP for editors, ships `odinfmt`
-            just # task runner (justfile)
-            vulkan-loader # libvulkan, loaded at runtime by the program
-            vulkan-validation-layers # VK_LAYER_KHRONOS_validation
-            vulkan-tools # `vulkaninfo`, `vkcube`
-            shaderc # `glslc`: GLSL to SPIR-V
-          ]
-          ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [ gdb ]
-          ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isDarwin [ lldb ];
+      devShells = forAllSystems (pkgs:
+        let
+          platform = pkgs.stdenv.hostPlatform;
+          os = if platform.isDarwin then "macos" else "linux";
+          arch = if platform.isAarch64 then "aarch64" else "x86_64";
 
-          # the loader doesn't look in the Nix store for layers
-          VK_LAYER_PATH = "${pkgs.vulkan-validation-layers}/share/vulkan/explicit_layer.d";
-        } // pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
-          # vendor:vulkan doesn't link the loader, so libvulkan.so.1 must be findable at runtime
-          LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath [ pkgs.vulkan-loader ];
+          # vendor:wgpu looks for wgpu-native inside its own folder, which is read-only
+          # in the store: build a copy of the Odin root with the library added.
+          # vendor/wgpu is copied for real, a symlinked file would resolve back to the
+          # original folder and miss the library.
+          odinRoot = pkgs.runCommand "odin-root-wgpu" { } ''
+            cp -rs ${pkgs.odin}/share $out
+            chmod u+w $out/vendor
+            chmod -R u+w $out/vendor/wgpu
+            rm -r $out/vendor/wgpu
+            cp -r ${pkgs.odin}/share/vendor/wgpu $out/vendor/wgpu
+            chmod -R u+w $out/vendor/wgpu
+            lib=$out/vendor/wgpu/lib/wgpu-${os}-${arch}-release/lib
+            mkdir -p $lib
+            ln -s ${pkgs.wgpu-native}/lib/libwgpu_native${platform.extensions.sharedLibrary} $lib/
+          '';
+        in
+        {
+          default = pkgs.mkShell ({
+            packages = with pkgs; [
+              odin # compiler: `odin run`, `odin test`, `odin check`
+              ols # LSP for editors, ships `odinfmt`
+              just # task runner (justfile)
+            ]
+            ++ pkgs.lib.optionals platform.isLinux [
+              gdb
+              vulkan-tools # `vulkaninfo`: check the driver when wgpu finds no adapter
+            ]
+            ++ pkgs.lib.optionals platform.isDarwin [ lldb ];
+
+            # the odin wrapper only sets ODIN_ROOT when it's unset
+            ODIN_ROOT = odinRoot;
+          } // pkgs.lib.optionalAttrs platform.isLinux {
+            # wgpu-native loads libvulkan at runtime, nothing links it
+            LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath [ pkgs.vulkan-loader ];
+          });
         });
-      });
     };
 }

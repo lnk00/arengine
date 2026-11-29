@@ -1,25 +1,27 @@
 pkg := "src"
 out := "build/arengine"
+# nixpkgs only ships wgpu-native as a shared library
+defines := "-define:WGPU_SHARED=true"
 
 # Build and run (debug); extra args go to the program: `just run foo bar`
 run *args: _build-dir
-    odin run {{pkg}} -debug -out:{{out}} -- {{args}}
+    odin run {{pkg}} -debug {{defines}} -out:{{out}} -- {{args}}
 
 # Debug build
 build: _build-dir
-    odin build {{pkg}} -debug -out:{{out}}
+    odin build {{pkg}} -debug {{defines}} -out:{{out}}
 
 # Optimized build
 release: _build-dir
-    odin build {{pkg}} -o:speed -out:{{out}}
+    odin build {{pkg}} -o:speed {{defines}} -out:{{out}}
 
 # Run the package's tests
 test: _build-dir
-    odin test {{pkg}} -debug -out:{{out}}-test
+    odin test {{pkg}} -debug {{defines}} -out:{{out}}-test
 
 # Type-check with vet and strict style, no binary
 check:
-    odin check {{pkg}} -vet -strict-style
+    odin check {{pkg}} -vet -strict-style {{defines}}
 
 # Format sources in place
 fmt:

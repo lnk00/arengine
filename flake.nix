@@ -46,6 +46,10 @@
             ]
             ++ pkgs.lib.optionals platform.isDarwin [ lldb ];
 
+            buildInputs = with pkgs; [
+              sdl3 # vendor:sdl3 links `-lSDL3`: windows, input
+            ];
+
             # the odin wrapper only sets ODIN_ROOT when it's unset
             ODIN_ROOT = odinRoot;
           } // pkgs.lib.optionalAttrs platform.isLinux {

@@ -42,7 +42,7 @@ resize, and shuts down with wgpu's log silent.
    `main.odin` imports it, Odin warns that the define is unused.
 3. [ ] Open a window and run a main loop that exits on close. Recommended:
    `vendor:sdl3`, because `sdl3glue` handles X11 and Wayland, while GLFW
-   needs a special build for Wayland. SDL3 has to be added to the flake.
+   needs a special build for Wayland. SDL3 is already in the flake.
    Split the loop into `init`, `frame` and `shutdown` procedures: in the
    browser, the page calls `frame` and there is no loop of your own.
 4. [ ] Create the instance, request the adapter, then the device. Both
